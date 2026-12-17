@@ -38,6 +38,10 @@
 //! ```
 #![no_std]
 
+use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+use vstd::string::StringSliceAdditionalSpecFns;
+
 // For forwards compatibility
 #[cfg(feature = "std")]
 extern crate std as _;
@@ -96,6 +100,70 @@ pub fn percent_encode_byte(byte: u8) -> &'static str {
     unsafe { str::from_utf8_unchecked(&ENC_TABLE[index..index + 3]) }
 }
 
+verus! {
+
+pub open spec fn digit(value: u8) -> u8 {
+    if value < 10 { (b'0' + value) as u8 } else { (b'A' + value - 10) as u8 }
+}
+
+pub open spec fn hex(byte: u8) -> Option<u8> {
+    if b'0' <= byte <= b'9' {
+        Some((byte - b'0') as u8)
+    } else if b'A' <= byte <= b'F' {
+        Some((byte - b'A' + 10) as u8)
+    } else if b'a' <= byte <= b'f' {
+        Some((byte - b'a' + 10) as u8)
+    } else {
+        None
+    }
+}
+
+pub open spec fn triplet(byte: u8) -> Seq<u8> {
+    seq![b'%', digit(byte / 16), digit(byte % 16)]
+}
+
+pub open spec fn pair(high: u8, low: u8) -> Option<u8> {
+    match (hex(high), hex(low)) {
+        (Some(upper), Some(lower)) => Some((upper * 16 + lower) as u8),
+        _ => None,
+    }
+}
+
+pub open spec fn escape(input: Seq<u8>) -> Option<u8> {
+    if input.len() >= 3 && input[0] == b'%' { pair(input[1], input[2]) } else { None }
+}
+
+pub open spec fn encode(input: Seq<u8>, set: &AsciiSet) -> Seq<u8>
+    decreases input.len(),
+{
+    if input.len() == 0 {
+        Seq::empty()
+    } else {
+        let byte = input[0];
+        let head = if byte >= 128 || set.has(byte) { triplet(byte) } else { seq![byte] };
+        head + encode(input[1..], set)
+    }
+}
+
+pub open spec fn decode(input: Seq<u8>) -> Seq<u8>
+    decreases input.len(),
+{
+    if input.len() == 0 {
+        Seq::empty()
+    } else {
+        match escape(input) {
+            Some(byte) => seq![byte] + decode(input[3..]),
+            None => seq![input[0]] + decode(input[1..]),
+        }
+    }
+}
+
+pub open spec fn ascii(bytes: Seq<u8>) -> bool {
+    forall|index: int| 0 <= index < bytes.len() ==> #[trigger] bytes[index] < 128
+}
+
+} // verus!
+
 /// Percent-encode the given bytes with the given set.
 ///
 /// Non-ASCII bytes and bytes in `ascii_set` are encoded.
@@ -114,6 +182,10 @@ pub fn percent_encode_byte(byte: u8) -> &'static str {
 /// assert_eq!(percent_encode(b"foo bar?", NON_ALPHANUMERIC).to_string(), "foo%20bar%3F");
 /// ```
 #[inline]
+#[verus_spec(result =>
+    ensures
+        result.remaining() == encode(input@, ascii_set),
+)]
 pub fn percent_encode<'a>(input: &'a [u8], ascii_set: &'static AsciiSet) -> PercentEncode<'a> {
     PercentEncode {
         bytes: input,
@@ -133,16 +205,32 @@ pub fn percent_encode<'a>(input: &'a [u8], ascii_set: &'static AsciiSet) -> Perc
 /// assert_eq!(utf8_percent_encode("foo bar?", NON_ALPHANUMERIC).to_string(), "foo%20bar%3F");
 /// ```
 #[inline]
+#[verus_spec(result =>
+    ensures
+        result.remaining() == encode(input.spec_bytes(), ascii_set),
+)]
 pub fn utf8_percent_encode<'a>(input: &'a str, ascii_set: &'static AsciiSet) -> PercentEncode<'a> {
     percent_encode(input.as_bytes(), ascii_set)
 }
 
 /// The return type of [`percent_encode`] and [`utf8_percent_encode`].
+#[verus_verify]
+#[cfg_attr(verus_keep_ghost, verifier::allow(autoderive_clone_without_spec))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PercentEncode<'a> {
     bytes: &'a [u8],
     ascii_set: &'static AsciiSet,
 }
+
+verus! {
+
+impl PercentEncode<'_> {
+    pub closed spec fn remaining(&self) -> Seq<u8> {
+        encode(self.bytes@, self.ascii_set)
+    }
+}
+
+} // verus!
 
 impl<'a> Iterator for PercentEncode<'a> {
     type Item = &'a str;
@@ -214,6 +302,10 @@ impl<'a> From<PercentEncode<'a>> for Cow<'a, str> {
 ///
 /// See [`percent_decode`] regarding the return type.
 #[inline]
+#[verus_spec(result =>
+    ensures
+        result.remaining() == decode(input.spec_bytes()),
+)]
 pub fn percent_decode_str(input: &str) -> PercentDecode<'_> {
     percent_decode(input.as_bytes())
 }
@@ -237,17 +329,35 @@ pub fn percent_decode_str(input: &str) -> PercentDecode<'_> {
 /// assert_eq!(percent_decode(b"foo%20bar%3f").decode_utf8().unwrap(), "foo bar?");
 /// ```
 #[inline]
+#[verus_spec(result =>
+    ensures
+        result.remaining() == decode(input@),
+)]
 pub fn percent_decode(input: &[u8]) -> PercentDecode<'_> {
+    proof! {
+        assert(input@.as_ref().unref() =~= input@);
+    }
     PercentDecode {
         bytes: input.iter(),
     }
 }
 
 /// The return type of [`percent_decode`].
+#[verus_verify]
 #[derive(Clone, Debug)]
 pub struct PercentDecode<'a> {
     bytes: slice::Iter<'a, u8>,
 }
+
+verus! {
+
+impl PercentDecode<'_> {
+    pub closed spec fn remaining(&self) -> Seq<u8> {
+        decode(vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref())
+    }
+}
+
+} // verus!
 
 fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     let mut cloned_iter = iter.clone();
@@ -363,6 +473,42 @@ fn decode_utf8_lossy(input: Cow<'_, [u8]>) -> Cow<'_, str> {
         }
     }
 }
+
+// Auxiliary proofs
+verus! {
+
+pub proof fn lemma_triplet(byte: u8)
+    ensures
+        ascii(triplet(byte)),
+        escape(triplet(byte)) == Some(byte),
+{
+}
+
+pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
+    ensures
+        ascii(encode(input, set)),
+        set.has(b'%') ==> decode(encode(input, set)) == input,
+    decreases input.len(),
+{
+    if input.len() == 0 {
+        assert(input =~= Seq::<u8>::empty());
+        return;
+    }
+    let byte = input[0];
+    let rest = encode(input[1..], set);
+    let encoded = encode(input, set);
+    lemma_encoding(input[1..], set);
+    if byte >= 128 || set.has(byte) {
+        lemma_triplet(byte);
+        assert(escape(encoded) == Some(byte));
+        assert(encoded[3..] =~= rest);
+    } else {
+        assert(encoded[1..] =~= rest);
+    }
+    assert(seq![byte] + input[1..] =~= input);
+}
+
+} // verus!
 
 #[cfg(test)]
 mod tests {

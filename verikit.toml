@@ -17,7 +17,7 @@ reason = "Each three-byte entry of the upstream table consists of % and two ASCI
 file = "src/lib.rs"
 kind = "unsafe"
 symbol = "str::from_utf8_unchecked(unchanged_slice)"
-reason = "unchanged_prefix proves every byte before the split is ASCII, hence the entire borrowed prefix is valid UTF-8."
+reason = "Upstream PercentEncode::next only constructs unchanged_slice from bytes where should_percent_encode returned false (ASCII, hence valid UTF-8)."
 
 [[tcb.allow]]
 file = "src/lib.rs"
