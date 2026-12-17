@@ -1,0 +1,38 @@
+{
+  "hits": [
+    {
+      "allowed": true,
+      "context": "unsafe { str::from_utf8_unchecked(&ENC_TABLE[index..index + 3]) }",
+      "file": "src/lib.rs",
+      "kind": "unsafe",
+      "line": 96,
+      "reason": "Each three-byte entry of the upstream table consists of % and two ASCII hex digits."
+    },
+    {
+      "allowed": true,
+      "context": "return Some(unsafe { str::from_utf8_unchecked(unchanged_slice) });",
+      "file": "src/lib.rs",
+      "kind": "unsafe",
+      "line": 163,
+      "reason": "unchanged_prefix proves every byte before the split is ASCII, hence the entire borrowed prefix is valid UTF-8."
+    },
+    {
+      "allowed": true,
+      "context": "Some(unsafe { str::from_utf8_unchecked(unchanged_slice) })",
+      "file": "src/lib.rs",
+      "kind": "unsafe",
+      "line": 168,
+      "reason": "unchanged_prefix proves every byte before the split is ASCII, hence the entire borrowed prefix is valid UTF-8."
+    },
+    {
+      "allowed": true,
+      "context": "Cow::Owned(unsafe { String::from_utf8_unchecked(bytes) })",
+      "file": "src/lib.rs",
+      "kind": "unsafe",
+      "line": 359,
+      "reason": "A borrowed result from String::from_utf8_lossy validates the unchanged vector before ownership is reused."
+    }
+  ],
+  "passed": true,
+  "violations": 0
+}

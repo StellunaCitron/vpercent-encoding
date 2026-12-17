@@ -1,0 +1,21 @@
+[package]
+name = "vpercent-encoding"
+version = "2.3.2"
+edition = "2021"
+
+[lib]
+name = "percent_encoding"
+
+[features]
+alloc = []
+default = ["std"]
+std = ["alloc"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)'] }
+
+[package.metadata.verus]
+verify = true
+
+[dependencies]
+vstd = "0.0.0-2026-12-13-1030"

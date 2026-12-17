@@ -1,0 +1,26 @@
+name = "vpercent-encoding"
+upstream_crate = "percent-encoding"
+upstream_version = "2.3.2"
+
+[stats]
+unplanned = []
+
+[tcb]
+
+[[tcb.allow]]
+file = "src/lib.rs"
+kind = "unsafe"
+symbol = "str::from_utf8_unchecked(&ENC_TABLE"
+reason = "Each three-byte entry of the upstream table consists of % and two ASCII hex digits."
+
+[[tcb.allow]]
+file = "src/lib.rs"
+kind = "unsafe"
+symbol = "str::from_utf8_unchecked(unchanged_slice)"
+reason = "unchanged_prefix proves every byte before the split is ASCII, hence the entire borrowed prefix is valid UTF-8."
+
+[[tcb.allow]]
+file = "src/lib.rs"
+kind = "unsafe"
+symbol = "String::from_utf8_unchecked(bytes)"
+reason = "A borrowed result from String::from_utf8_lossy validates the unchanged vector before ownership is reused."
