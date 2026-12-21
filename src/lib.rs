@@ -359,10 +359,43 @@ impl PercentDecode<'_> {
 
 } // verus!
 
+#[verus_spec(result =>
+    ensures
+        {
+            let before = vstd::std_specs::iter::IteratorSpec::remaining(&*old(iter)).unref();
+            let after = vstd::std_specs::iter::IteratorSpec::remaining(&*final(iter)).unref();
+            let expected = if before.len() >= 2 {
+                pair(before[0], before[1])
+            } else {
+                None
+            };
+            result == expected && after == (if expected is Some {
+                before.subrange(2, before.len() as int)
+            } else {
+                before
+            })
+        },
+)]
 fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     let mut cloned_iter = iter.clone();
+    proof! {
+        assert(vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter).unref()
+            =~= vstd::std_specs::iter::IteratorSpec::remaining(&*iter).unref());
+    }
     let h = char::from(*cloned_iter.next()?).to_digit(16)?;
     let l = char::from(*cloned_iter.next()?).to_digit(16)?;
+    proof! {
+        let before = vstd::std_specs::iter::IteratorSpec::remaining(&*iter).unref();
+        let tail = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter).unref();
+        assert(before.len() >= 2);
+        assert(tail =~= before.subrange(2, before.len() as int));
+        assert(h < 16 && l < 16);
+        assert(pair(before[0], before[1]) == Some((16 * (h as int) + l as int) as u8)) by {
+            assert(hex(before[0]) == Some(h as u8));
+            assert(hex(before[1]) == Some(l as u8));
+        }
+        assert(16 * (h as int) + l as int <= 255);
+    }
     *iter = cloned_iter;
     Some(h as u8 * 0x10 + l as u8)
 }
