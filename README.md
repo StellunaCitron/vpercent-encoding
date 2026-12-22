@@ -10,13 +10,29 @@ recovers the input when the set contains `%`. Without that condition, a literal
 `%41` can decode to `A`. Invalid escapes remain literal.
 
 Executable items are annotated with `#[verus_verify]` and `#[verus_spec]` to
-minimize upstream diff while preserving unmodified upstream executable code.
+keep the executable code close to upstream.
 Verus verifies `AsciiSet` (all set operations, trait impls, and `CONTROLS` /
 `NON_ALPHANUMERIC` constants) as well as the iterator constructors
 (`percent_encode`, `utf8_percent_encode`, `percent_decode`, and
-`percent_decode_str`). The `percent_encode_byte` lookup, iterator stepping,
-formatting, and `Cow` / UTF-8 decoding implementations remain unmodified
-upstream code and are not yet proved end to end. `verikit.toml` documents all
+`percent_decode_str`). The proof of `percent_encode_byte` connects each table
+entry to its three-byte escape and establishes UTF-8 validity. The proof of
+`after_percent_sign` shows that parsing consumes two bytes on success and
+leaves the iterator unchanged on failure. The `PercentDecode` iterator
+returns the first byte of the remaining decoded sequence and advances to
+its tail, or returns `None` when empty. For `n` remaining input bytes,
+`size_hint` bounds the decoded length between `ceil(n / 3)` and `n`.
+
+Two adaptations are marked with `Origin Rust:` in the decoder. An early
+return replaces the closure that mutably captured the iterator, which
+Verus cannot verify. The lower bound uses quotient and remainder because
+the slice iterator contract gives no guarantee that adding two fits in
+`usize`. Encoder stepping, formatting, and `Cow` / UTF-8 conversion
+remain outside these proofs.
+
+The crate pins vstd to upstream Verus `c2ee748` (2026-12-13).
+`src/external.rs` supplies contracts for the free `core::str::from_utf8_unchecked`
+function, byte-to-character conversion, `char::to_digit`, and slice iterator
+cloning. `verikit.toml` records these four trusted declarations and all
 four upstream `unsafe` UTF-8 conversion sites (one in `percent_encode_byte`,
 two in `PercentEncode::next`, and one in `decode_utf8_lossy`). See
 `reports/bugs.md` for the upstream non-ASCII set mutation panic.

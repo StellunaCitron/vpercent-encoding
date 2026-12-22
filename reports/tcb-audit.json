@@ -2,10 +2,42 @@
   "hits": [
     {
       "allowed": true,
+      "context": "pub assume_specification[ core::str::from_utf8_unchecked ](bytes: &[u8]) -> (s: &str)",
+      "file": "src/external.rs",
+      "kind": "assume_specification",
+      "line": 10,
+      "reason": "The free function reinterprets the same bytes as a str. The caller must prove valid UTF-8."
+    },
+    {
+      "allowed": true,
+      "context": "pub assume_specification[ <char as From<u8>>::from ](byte: u8) -> (c: char)",
+      "file": "src/external.rs",
+      "kind": "assume_specification",
+      "line": 15,
+      "reason": "Every byte maps to the Unicode scalar with the same numeric value."
+    },
+    {
+      "allowed": true,
+      "context": "pub assume_specification[ char::to_digit ](c: char, radix: u32) -> (result: Option<u32>)",
+      "file": "src/external.rs",
+      "kind": "assume_specification",
+      "line": 19,
+      "reason": "For radices 2 through 36, core accepts only ASCII digits and letters with a value below the radix."
+    },
+    {
+      "allowed": true,
+      "context": "pub assume_specification<'a, T>[ <Iter<'a, T> as Clone>::clone ](it: &Iter<'a, T>) -> (copy: Iter<'a, T>)",
+      "file": "src/external.rs",
+      "kind": "assume_specification",
+      "line": 35,
+      "reason": "Cloning an immutable slice iterator preserves its remaining references in order without advancing the source."
+    },
+    {
+      "allowed": true,
       "context": "unsafe { str::from_utf8_unchecked(&ENC_TABLE[index..index + 3]) }",
       "file": "src/lib.rs",
       "kind": "unsafe",
-      "line": 100,
+      "line": 161,
       "reason": "Each three-byte entry of the upstream table consists of % and two ASCII hex digits."
     },
     {
@@ -13,7 +45,7 @@
       "context": "return Some(unsafe { str::from_utf8_unchecked(unchanged_slice) });",
       "file": "src/lib.rs",
       "kind": "unsafe",
-      "line": 251,
+      "line": 312,
       "reason": "Upstream PercentEncode::next only constructs unchanged_slice from bytes where should_percent_encode returned false (ASCII, hence valid UTF-8)."
     },
     {
@@ -21,7 +53,7 @@
       "context": "Some(unsafe { str::from_utf8_unchecked(unchanged_slice) })",
       "file": "src/lib.rs",
       "kind": "unsafe",
-      "line": 256,
+      "line": 317,
       "reason": "Upstream PercentEncode::next only constructs unchanged_slice from bytes where should_percent_encode returned false (ASCII, hence valid UTF-8)."
     },
     {
@@ -29,7 +61,7 @@
       "context": "Cow::Owned(unsafe { String::from_utf8_unchecked(bytes) })",
       "file": "src/lib.rs",
       "kind": "unsafe",
-      "line": 469,
+      "line": 652,
       "reason": "A borrowed result from String::from_utf8_lossy validates the unchanged vector before ownership is reused."
     }
   ],
