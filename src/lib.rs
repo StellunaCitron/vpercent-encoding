@@ -679,6 +679,11 @@ impl<'a> PercentDecode<'a> {
                         None => break,
                     }
                 }
+                proof! {
+                    lemma_decode_len_bounds(input);
+                    assert(decoded@.len() > 0);
+                    assert(initial_bytes@.len() >= 3);
+                }
                 return Some(decoded);
             }
             proof! {
@@ -858,6 +863,8 @@ pub proof fn lemma_decode_len_bounds(input: Seq<u8>)
         (decode(input).len() == input.len()) <==> (forall|i: int| 0 <= i < input.len()
             ==> #[trigger] escape(input[i..]) == None),
         decode(input).len() == input.len() ==> decode(input) == input,
+        (decode(input).len() == 0) <==> (input.len() == 0),
+        decode(input).len() < input.len() ==> (input.len() >= 3 && decode(input).len() > 0),
     decreases input.len(),
 {
     if input.len() == 0 {

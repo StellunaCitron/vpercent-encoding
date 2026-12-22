@@ -42,8 +42,10 @@ percent sign still allows a valid escape to begin at the next byte.
 
 The proof of `PercentDecode::if_any` distinguishes a literal input from one
 containing a valid escape. A returned vector contains the complete decoded
-sequence and is strictly shorter than the unread input. If the method
-returns `None`, decoding leaves the input unchanged.
+sequence and is strictly shorter than the unread input. The proof at
+the `Some` return also establishes that the vector is nonempty and the
+input contains at least three bytes. If the method returns `None`,
+decoding leaves the input unchanged.
 
 The decoder marks executable adaptations with `Origin Rust:`. An early
 return replaces the closure that mutably captured the iterator, which
