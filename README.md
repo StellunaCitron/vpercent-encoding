@@ -9,6 +9,12 @@ prove that encoding any finite byte sequence produces ASCII and that decoding
 recovers the input when the set contains `%`. Without that condition, a literal
 `%41` can decode to `A`. Invalid escapes remain literal.
 
+The public proof `lemma_encoding` also establishes that the encoded
+sequence is valid UTF-8. Given `n` input bytes, its length is between
+`n` and `3n`. It has length `n` exactly when every input byte is ASCII
+and outside the escape set. In that case the output equals the input.
+These bounds describe byte length. Iterator chunk counts are separate.
+
 Executable items are annotated with `#[verus_verify]` and `#[verus_spec]` to
 keep the executable code close to upstream.
 Verus verifies `AsciiSet` (all set operations, trait impls, and `CONTROLS` /

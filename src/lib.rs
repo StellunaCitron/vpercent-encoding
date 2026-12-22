@@ -770,6 +770,11 @@ pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
     ensures
         ascii(encode(input, set)),
         set.has(b'%') ==> decode(encode(input, set)) == input,
+        vstd::utf8::valid_utf8(encode(input, set)),
+        input.len() <= encode(input, set).len() <= 3 * input.len(),
+        (encode(input, set).len() == input.len()) <==> (forall|i: int| 0 <= i < input.len()
+            ==> #[trigger] input[i] < 128 && !set.has(input[i])),
+        encode(input, set).len() == input.len() ==> encode(input, set) == input,
     decreases input.len(),
 {
     if input.len() == 0 {
@@ -782,10 +787,32 @@ pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
     lemma_encoding(input[1..], set);
     if byte >= 128 || set.has(byte) {
         lemma_triplet(byte);
+        vstd::utf8::valid_utf8_concat(triplet(byte), rest);
         assert(escape(encoded) == Some(byte));
         assert(encoded[3..] =~= rest);
     } else {
+        assert(vstd::utf8::valid_utf8(seq![byte])) by {
+            reveal_with_fuel(vstd::utf8::valid_utf8, 2);
+        }
+        vstd::utf8::valid_utf8_concat(seq![byte], rest);
         assert(encoded[1..] =~= rest);
+
+        // A literal preserves length exactly when the tail does.
+        let tail = input[1..];
+        if encoded.len() == input.len() {
+            assert forall|i: int| 0 <= i < input.len() implies
+                #[trigger] input[i] < 128 && !set.has(input[i]) by {
+                if i > 0 {
+                    assert(input[i] == tail[i - 1]);
+                }
+            }
+        }
+        if forall|i: int| 0 <= i < input.len() ==> #[trigger] input[i] < 128 && !set.has(input[i]) {
+            assert forall|i: int| 0 <= i < tail.len() implies
+                #[trigger] tail[i] < 128 && !set.has(tail[i]) by {
+                assert(tail[i] == input[i + 1]);
+            }
+        }
     }
     assert(seq![byte] + input[1..] =~= input);
 }
