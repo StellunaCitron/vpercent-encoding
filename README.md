@@ -35,6 +35,11 @@ returns the first byte of the remaining decoded sequence and advances to
 its tail, or returns `None` when empty. For `n` remaining input bytes,
 `size_hint` bounds the decoded length between `ceil(n / 3)` and `n`.
 
+The decoder length lemma also proves that decoding removes an even number
+of bytes. The length stays the same exactly when no valid escape begins at
+any input position. In that case all bytes stay unchanged. An invalid
+percent sign still allows a valid escape to begin at the next byte.
+
 The proof of `PercentDecode::if_any` distinguishes a literal input from one
 containing a valid escape. A returned vector contains the complete decoded
 sequence and is strictly shorter than the unread input. If the method

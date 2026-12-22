@@ -41,10 +41,10 @@
     "totals": {
       "budget": 251,
       "mainline_apis": 11,
-      "proof_all": 300,
-      "proof_to_exec_ratio": 2.755,
+      "proof_all": 327,
+      "proof_to_exec_ratio": 2.913,
       "rust_mode": 490,
-      "spec_all": 240,
+      "spec_all": 244,
       "trusted": 0,
       "unplanned": 0,
       "unverified": 55,

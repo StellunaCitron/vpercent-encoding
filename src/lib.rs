@@ -854,10 +854,15 @@ pub proof fn lemma_decode_len_bounds(input: Seq<u8>)
     ensures
         input.len() / 3 + (if input.len() % 3 == 0 { 0nat } else { 1nat }) <= decode(input).len(),
         decode(input).len() <= input.len(),
+        (input.len() - decode(input).len()) % 2 == 0,
+        (decode(input).len() == input.len()) <==> (forall|i: int| 0 <= i < input.len()
+            ==> #[trigger] escape(input[i..]) == None),
+        decode(input).len() == input.len() ==> decode(input) == input,
     decreases input.len(),
 {
     if input.len() == 0 {
         assert(decode(input) == Seq::<u8>::empty());
+        assert(input =~= Seq::<u8>::empty());
         return;
     }
     // One output byte accounts for either a whole escape or one literal.
@@ -870,6 +875,34 @@ pub proof fn lemma_decode_len_bounds(input: Seq<u8>)
     lemma_decode_len_bounds(rest);
     assert(rest.len() <= 3 * decode(rest).len());
     assert(input.len() <= 3 * decode(input).len());
+
+    if escape(input).is_some() {
+        assert(input.len() - decode(input).len() == rest.len() - decode(rest).len() + 2);
+        assert(input[0..] =~= input);
+        assert(escape(input[0..]).is_some());
+    } else {
+        // Even a malformed '%' consumes just one byte, so offset 1 is still a candidate.
+        assert(input.len() - decode(input).len() == rest.len() - decode(rest).len());
+        if decode(input).len() == input.len() {
+            assert forall|i: int| 0 <= i < input.len() implies
+                #[trigger] escape(input[i..]) == None by {
+                if i == 0 {
+                    assert(input[i..] =~= input);
+                } else {
+                    assert(input[i..] =~= rest[i - 1..]);
+                    assert(escape(rest[i - 1..]) == None);
+                }
+            }
+            assert(seq![input[0]] + rest =~= input);
+        }
+        if forall|i: int| 0 <= i < input.len() ==> #[trigger] escape(input[i..]) == None {
+            assert forall|i: int| 0 <= i < rest.len() implies
+                #[trigger] escape(rest[i..]) == None by {
+                assert(rest[i..] =~= input[i + 1..]);
+                assert(escape(input[i + 1..]) == None);
+            }
+        }
+    }
 }
 
 } // verus!
