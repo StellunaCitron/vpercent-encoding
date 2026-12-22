@@ -41,16 +41,16 @@
     "totals": {
       "budget": 251,
       "mainline_apis": 11,
-      "proof_all": 206,
-      "proof_to_exec_ratio": 2.618,
-      "rust_mode": 472,
-      "spec_all": 171,
+      "proof_all": 278,
+      "proof_to_exec_ratio": 3.064,
+      "rust_mode": 483,
+      "spec_all": 203,
       "trusted": 0,
       "unplanned": 0,
-      "unverified": 107,
+      "unverified": 94,
       "verified_apis": 9,
-      "verified_exec": 144,
-      "verified_pct": 57.37
+      "verified_exec": 157,
+      "verified_pct": 62.55
     }
   }
 ]

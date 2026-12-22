@@ -3,12 +3,12 @@
   "modules": [
     {
       "module": "<root>",
-      "ms": 2802,
-      "rlimit": 10159434
+      "ms": 2578,
+      "rlimit": 10152251
     },
     {
       "module": "ascii_set",
-      "ms": 160,
+      "ms": 157,
       "rlimit": 586097
     },
     {
@@ -17,8 +17,8 @@
       "rlimit": 0
     }
   ],
-  "rlimit": 10745531,
-  "smt_run_ms": 2963,
-  "verified": 43,
-  "wall_ms": 3882
+  "rlimit": 10738348,
+  "smt_run_ms": 2736,
+  "verified": 46,
+  "wall_ms": 3346
 }

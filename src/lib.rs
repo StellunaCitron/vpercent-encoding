@@ -76,6 +76,7 @@ mod external;
 ///            "%66%6F%6F%20%62%61%72");
 /// ```
 #[inline]
+#[cfg_attr(verus_keep_ghost, verifier::spinoff_prover)]
 #[verus_spec(out => ensures out.spec_bytes() == triplet(byte))]
 pub fn percent_encode_byte(byte: u8) -> &'static str {
     #[cfg(verus_keep_ghost)]
@@ -488,10 +489,47 @@ fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     Some(h as u8 * 0x10 + l as u8)
 }
 
+verus! {
+
+#[cfg(verus_keep_ghost)]
+impl vstd::std_specs::iter::IteratorSpecImpl for PercentDecode<'_> {
+    open spec fn obeys_prophetic_iter_laws(&self) -> bool {
+        true
+    }
+
+    #[verifier::prophetic]
+    open spec fn remaining(&self) -> Seq<u8> {
+        PercentDecode::remaining(self)
+    }
+
+    #[verifier::prophetic]
+    open spec fn produces(&self) -> Seq<bool> {
+        Seq::new(PercentDecode::remaining(self).len(), |_: int| true)
+    }
+
+    open spec fn decrease(&self) -> Option<nat> {
+        None
+    }
+
+    #[verifier::prophetic]
+    open spec fn peek(&self, index: int) -> Option<u8> {
+        let remaining = PercentDecode::remaining(self);
+        if 0 <= index < remaining.len() {
+            Some(remaining[index])
+        } else {
+            None
+        }
+    }
+}
+
+} // verus!
+
+#[verus_verify]
 impl Iterator for PercentDecode<'_> {
     type Item = u8;
 
     fn next(&mut self) -> Option<u8> {
+        /* Origin Rust: Verus cannot verify the closure's mutable capture of self.
         self.bytes.next().map(|&byte| {
             if byte == b'%' {
                 after_percent_sign(&mut self.bytes).unwrap_or(byte)
@@ -499,11 +537,78 @@ impl Iterator for PercentDecode<'_> {
                 byte
             }
         })
+        */
+        proof_decl! {
+            let ghost before = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes);
+        }
+        proof! {
+            if before.len() == 0 {
+                assert(decode(before.unref()) == Seq::<u8>::empty());
+            }
+        }
+        let &byte = self.bytes.next()?;
+        proof! {
+            let input = before.unref();
+            let rest = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes);
+            assert(input.len() > 0 && input[0] == byte);
+            assert(rest =~= before.skip(1));
+            if byte == b'%' {
+                if rest.len() < 2 {
+                    assert(escape(input) == None);
+                } else {
+                    assert(*rest[0] == input[1] && *rest[1] == input[2]);
+                    assert(escape(input) == pair(*rest[0], *rest[1]));
+                }
+            } else {
+                assert(escape(input) == None);
+            }
+            let (head, tail) = match escape(input) {
+                Some(value) => {
+                    assert(rest.len() >= 2);
+                    assert(rest.skip(2).unref() =~= input[3..]);
+                    (value, decode(rest.skip(2).unref()))
+                },
+                None => {
+                    assert(rest.unref() =~= input[1..]);
+                    (byte, decode(rest.unref()))
+                },
+            };
+            assert(decode(input) == seq![head] + tail);
+            assert(decode(input)[0] == head);
+            assert(decode(input).skip(1) =~= tail);
+            assert(Seq::new(decode(input).len(), |_: int| true).skip(1)
+                =~= Seq::new(tail.len(), |_: int| true));
+        }
+        Some(if byte == b'%' {
+            after_percent_sign(&mut self.bytes).unwrap_or(byte)
+        } else {
+            byte
+        })
     }
 
+    #[verus_spec(result =>
+        ensures
+            result.0 <= self.remaining().len(),
+            match result.1 {
+                Some(n) => self.remaining().len() <= n && result.0 == (n as int + 2) / 3,
+                None => false,
+            },
+    )]
     fn size_hint(&self) -> (usize, Option<usize>) {
         let bytes = self.bytes.len();
+        /* Origin Rust: The iterator contract cannot prove that bytes + 2 fits in usize.
         ((bytes + 2) / 3, Some(bytes))
+        */
+        let lower = bytes / 3 + if bytes % 3 == 0 { 0 } else { 1 };
+        proof! {
+            let input = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref();
+            assert(input.len() == bytes);
+            lemma_decode_length_bounds(input);
+            assert(self.remaining() == decode(input));
+            assert(lower == (bytes as int + 2) / 3);
+            assert(lower <= self.remaining().len() <= bytes);
+        }
+        (lower, Some(bytes))
     }
 }
 
@@ -614,6 +719,35 @@ pub proof fn lemma_triplet(byte: u8)
     assert(triple.take(3) =~= triple);
 }
 
+proof fn lemma_decode_length_bounds(input: Seq<u8>)
+    ensures
+        decode(input).len() <= input.len(),
+        input.len() <= 3 * decode(input).len(),
+    decreases input.len(),
+{
+    if input.len() == 0 {
+        assert(decode(input) == Seq::<u8>::empty());
+    } else {
+        match escape(input) {
+            Some(byte) => {
+                assert(input.len() >= 3);
+                let tail = input[3..];
+                assert(tail.len() + 3 == input.len());
+                lemma_decode_length_bounds(tail);
+                assert(decode(input) == seq![byte] + decode(tail));
+                assert(decode(input).len() == 1 + decode(tail).len());
+            },
+            None => {
+                let tail = input[1..];
+                assert(tail.len() + 1 == input.len());
+                lemma_decode_length_bounds(tail);
+                assert(decode(input) == seq![input[0]] + decode(tail));
+                assert(decode(input).len() == 1 + decode(tail).len());
+            },
+        }
+    }
+}
+
 pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
     ensures
         ascii(encode(input, set)),
@@ -712,6 +846,16 @@ mod tests {
                 .unwrap(),
             "foo bar?"
         );
+    }
+
+    #[test]
+    fn percent_decode_size_hint() {
+        let mut iter = super::percent_decode(b"%41x%4");
+        for (remaining, next) in [(6, b'A'), (3, b'x'), (2, b'%'), (1, b'4')] {
+            assert_eq!(iter.size_hint(), ((remaining + 2) / 3, Some(remaining)));
+            assert_eq!(iter.next(), Some(next));
+        }
+        assert_eq!(iter.size_hint(), (0, Some(0)));
     }
 
     #[test]
