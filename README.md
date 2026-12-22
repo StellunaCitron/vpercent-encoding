@@ -15,6 +15,13 @@ sequence is valid UTF-8. Given `n` input bytes, its length is between
 and outside the escape set. In that case the output equals the input.
 These bounds describe byte length. Iterator chunk counts are separate.
 
+The same lemma describes the byte-level steps used by `PercentEncode::next`.
+A first byte that needs escaping contributes its three-byte triplet before
+the encoded tail. Any nonempty prefix of unescaped bytes is valid ASCII
+and UTF-8 and appears unchanged before the encoded suffix. This includes
+a prefix that consumes the whole input. The proof concerns the byte model.
+The iterator's exact `&str` return contract remains open.
+
 Executable items are annotated with `#[verus_verify]` and `#[verus_spec]` to
 keep the executable code close to upstream.
 Verus verifies `AsciiSet` (all set operations, trait impls, and `CONTROLS` /

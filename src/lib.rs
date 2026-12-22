@@ -775,6 +775,16 @@ pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
         (encode(input, set).len() == input.len()) <==> (forall|i: int| 0 <= i < input.len()
             ==> #[trigger] input[i] < 128 && !set.has(input[i])),
         encode(input, set).len() == input.len() ==> encode(input, set) == input,
+        input.len() > 0 && (input[0] >= 128 || set.has(input[0])) ==> {
+            &&& triplet(input[0]).len() == 3
+            &&& encode(input, set) == triplet(input[0]) + encode(input[1..], set)
+        },
+        forall|n: int| 0 < n <= input.len() && (forall|i: int| 0 <= i < n
+            ==> #[trigger] input[i] < 128 && !set.has(input[i])) ==> {
+            &&& encode(input, set) == #[trigger] input[..n] + encode(input[n..], set)
+            &&& ascii(input[..n])
+            &&& vstd::utf8::valid_utf8(input[..n])
+        },
     decreases input.len(),
 {
     if input.len() == 0 {
@@ -797,8 +807,31 @@ pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
         vstd::utf8::valid_utf8_concat(seq![byte], rest);
         assert(encoded[1..] =~= rest);
 
-        // A literal preserves length exactly when the tail does.
         let tail = input[1..];
+        // Peel one literal from the run, leaving the same suffix even when n == input.len().
+        assert forall|n: int| 0 < n <= input.len() && (forall|i: int| 0 <= i < n
+            ==> #[trigger] input[i] < 128 && !set.has(input[i])) implies {
+            &&& encoded == #[trigger] input[..n] + encode(input[n..], set)
+            &&& ascii(input[..n])
+            &&& vstd::utf8::valid_utf8(input[..n])
+        } by {
+            if n == 1 {
+                assert(input[..n] =~= seq![byte]);
+            } else {
+                assert forall|i: int| 0 <= i < n - 1 implies
+                    #[trigger] tail[i] < 128 && !set.has(tail[i]) by {
+                    assert(tail[i] == input[i + 1]);
+                }
+                let run = tail[..n - 1];
+                assert(tail[n - 1..] =~= input[n..]);
+                assert(rest == run + encode(input[n..], set));
+                assert(input[..n] =~= seq![byte] + run);
+                vstd::utf8::valid_utf8_concat(seq![byte], run);
+                assert(encoded =~= input[..n] + encode(input[n..], set));
+            }
+        }
+
+        // A literal preserves length exactly when the tail does.
         if encoded.len() == input.len() {
             assert forall|i: int| 0 <= i < input.len() implies
                 #[trigger] input[i] < 128 && !set.has(input[i]) by {
