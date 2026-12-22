@@ -22,18 +22,25 @@ returns the first byte of the remaining decoded sequence and advances to
 its tail, or returns `None` when empty. For `n` remaining input bytes,
 `size_hint` bounds the decoded length between `ceil(n / 3)` and `n`.
 
-Two adaptations are marked with `Origin Rust:` in the decoder. An early
+The proof of `PercentDecode::if_any` distinguishes a literal input from one
+containing a valid escape. A returned vector contains the complete decoded
+sequence and is strictly shorter than the unread input. If the method
+returns `None`, decoding leaves the input unchanged.
+
+The decoder marks executable adaptations with `Origin Rust:`. An early
 return replaces the closure that mutably captured the iterator, which
 Verus cannot verify. The lower bound uses quotient and remainder because
 the slice iterator contract gives no guarantee that adding two fits in
-`usize`. Encoder stepping, formatting, and `Cow` / UTF-8 conversion
-remain outside these proofs.
+`usize`. The conditional decoder scans one byte at a time so the proof
+can track the skipped prefix. It uses a specified slice copy and consumes
+the verified decoder to append the tail. Encoder stepping, formatting,
+and `Cow` / UTF-8 conversion remain outside these proofs.
 
 The crate pins vstd to upstream Verus `c2ee748` (2026-12-13).
 `src/external.rs` supplies contracts for the free `core::str::from_utf8_unchecked`
-function, byte-to-character conversion, `char::to_digit`, and slice iterator
-cloning. `verikit.toml` records these four trusted declarations and all
-four upstream `unsafe` UTF-8 conversion sites (one in `percent_encode_byte`,
+function, byte-to-character conversion, `char::to_digit`, slice iterator
+cloning and `Iter::as_slice`. `verikit.toml` records these five trusted
+declarations and all four upstream `unsafe` UTF-8 conversion sites (one in `percent_encode_byte`,
 two in `PercentEncode::next`, and one in `decode_utf8_lossy`). See
 `reports/bugs.md` for the upstream non-ASCII set mutation panic.
 

@@ -7,6 +7,11 @@ use vstd::string::StringSliceAdditionalSpecFns;
 
 verus! {
 
+#[cfg(feature = "alloc")]
+pub assume_specification<'a, T>[ Iter::<'a, T>::as_slice ](iter: &Iter<'a, T>) -> (s: &'a [T])
+    ensures s@ == IteratorSpec::remaining(iter).unref(),
+;
+
 pub assume_specification[ core::str::from_utf8_unchecked ](bytes: &[u8]) -> (s: &str)
     requires vstd::utf8::valid_utf8(bytes@),
     ensures s.spec_bytes() == bytes@,

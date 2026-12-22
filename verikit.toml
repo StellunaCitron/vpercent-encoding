@@ -48,3 +48,9 @@ file = "src/external.rs"
 kind = "assume_specification"
 symbol = "<Iter<'a, T> as Clone>::clone"
 reason = "Cloning an immutable slice iterator preserves its remaining references in order without advancing the source."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "Iter::<'a, T>::as_slice"
+reason = "The shared slice iterator returns its unconsumed elements in order, borrowing the original slice."

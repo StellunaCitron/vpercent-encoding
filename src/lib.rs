@@ -37,6 +37,7 @@
 //! assert_eq!(utf8_percent_encode("foo <bar>", FRAGMENT).to_string(), "foo%20%3Cbar%3E");
 //! ```
 #![no_std]
+#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]
 
 use vstd::prelude::*;
 #[cfg(verus_keep_ghost)]
@@ -582,16 +583,110 @@ impl<'a> From<PercentDecode<'a>> for Cow<'a, [u8]> {
 impl<'a> PercentDecode<'a> {
     /// If the percent-decoding is different from the input, return it as a new bytes vector.
     #[cfg(feature = "alloc")]
+    #[verus_verify]
+    #[verus_spec(result =>
+        ensures
+            match result {
+                Some(bytes) => bytes@ == self.remaining()
+                    && bytes@.len() < vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref().len(),
+                None => self.remaining() == vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref(),
+            },
+    )]
     fn if_any(&self) -> Option<Vec<u8>> {
         let mut bytes_iter = self.bytes.clone();
+        proof_decl! {
+            let ghost input = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref();
+            let ghost mut prefix = Seq::<u8>::empty();
+            let ghost mut pending = input;
+        }
+        /* Origin Rust: Verus cannot attach the predicate contract to this reference pattern.
         while bytes_iter.any(|&b| b == b'%') {
+        */
+        #[cfg_attr(verus_keep_ghost, verus_spec(
+            invariant
+                input == vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref(),
+                pending == vstd::std_specs::iter::IteratorSpec::remaining(&bytes_iter).unref(),
+                input == prefix + pending,
+                self.remaining() == prefix + decode(pending),
+            ensures
+                self.remaining() == input,
+            decreases pending.len(),
+        ))]
+        while let Some(&byte) = bytes_iter.next() {
+            proof_decl! {
+                let ghost tail = vstd::std_specs::iter::IteratorSpec::remaining(&bytes_iter).unref();
+            }
+            proof! {
+                assert(pending.len() > 0 && pending[0] == byte);
+                assert(tail =~= pending[1..]);
+                assert(input =~= prefix.push(byte) + tail);
+            }
+            if byte != b'%' {
+                proof! {
+                    assert(decode(pending) =~= seq![byte] + decode(tail));
+                    assert(self.remaining() =~= prefix.push(byte) + decode(tail));
+                    prefix = prefix.push(byte);
+                    pending = tail;
+                }
+                continue;
+            }
+            proof! {
+                assert(escape(pending) == (if tail.len() >= 2 { pair(tail[0], tail[1]) } else { None }));
+            }
             if let Some(decoded_byte) = after_percent_sign(&mut bytes_iter) {
                 let initial_bytes = self.bytes.as_slice();
+                proof! {
+                    let suffix = vstd::std_specs::iter::IteratorSpec::remaining(&bytes_iter).unref();
+                    assert(initial_bytes@ =~= input);
+                    assert(suffix =~= pending[3..]);
+                    assert(decode(pending) =~= seq![decoded_byte] + decode(suffix));
+                    lemma_decode_len_bounds(suffix);
+                    assert(self.remaining().len() < input.len());
+                    assert(input[..prefix.len() as int] =~= prefix);
+                }
                 let unchanged_bytes_len = initial_bytes.len() - bytes_iter.len() - 3;
+                /* Origin Rust: vstd specifies slice_to_vec for this byte copy.
                 let mut decoded = initial_bytes[..unchanged_bytes_len].to_owned();
+                */
+                let mut decoded = vstd::slice::slice_to_vec(&initial_bytes[..unchanged_bytes_len]);
                 decoded.push(decoded_byte);
+                /* Origin Rust: Vec::extend has no vstd contract for this iterator.
                 decoded.extend(PercentDecode { bytes: bytes_iter });
+                */
+                let mut rest = PercentDecode { bytes: bytes_iter };
+                proof! {
+                    assert(decoded@ =~= prefix.push(decoded_byte));
+                    assert(decoded@ + rest.remaining() =~= self.remaining());
+                }
+                #[cfg_attr(verus_keep_ghost, verus_spec(
+                    invariant
+                        decoded@ + rest.remaining() == self.remaining(),
+                    ensures
+                        decoded@ == self.remaining(),
+                    decreases rest.remaining().len(),
+                ))]
+                loop {
+                    proof! {
+                        let remaining = rest.remaining();
+                        if remaining.len() == 0 {
+                            assert(decoded@ =~= self.remaining());
+                        } else {
+                            assert(decoded@.push(remaining[0]) + remaining[1..] =~= self.remaining());
+                        }
+                    }
+                    match rest.next() {
+                        Some(byte) => decoded.push(byte),
+                        None => break,
+                    }
+                }
                 return Some(decoded);
+            }
+            proof! {
+                assert(escape(pending) == None);
+                assert(decode(pending) =~= seq![byte] + decode(tail));
+                assert(self.remaining() =~= prefix.push(byte) + decode(tail));
+                prefix = prefix.push(byte);
+                pending = tail;
             }
         }
         // Nothing to decode
