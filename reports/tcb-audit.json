@@ -61,7 +61,7 @@
       "context": "Cow::Owned(unsafe { String::from_utf8_unchecked(bytes) })",
       "file": "src/lib.rs",
       "kind": "unsafe",
-      "line": 556,
+      "line": 655,
       "reason": "A borrowed result from String::from_utf8_lossy validates the unchanged vector before ownership is reused."
     }
   ],

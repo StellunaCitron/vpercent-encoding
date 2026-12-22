@@ -421,6 +421,32 @@ impl PercentDecode<'_> {
     }
 }
 
+#[cfg(verus_keep_ghost)]
+impl vstd::std_specs::iter::IteratorSpecImpl for PercentDecode<'_> {
+    open spec fn produces(&self) -> Seq<bool> {
+        Seq::new(PercentDecode::remaining(self).len(), |_: int| true)
+    }
+
+    open spec fn decrease(&self) -> Option<nat> {
+        Some(PercentDecode::remaining(self).len())
+    }
+
+    #[verifier::prophetic]
+    open spec fn peek(&self, index: int) -> Option<u8> {
+        let bytes = PercentDecode::remaining(self);
+        if 0 <= index < bytes.len() { Some(bytes[index]) } else { None }
+    }
+
+    #[verifier::prophetic]
+    open spec fn remaining(&self) -> Seq<u8> {
+        PercentDecode::remaining(self)
+    }
+
+    open spec fn obeys_prophetic_iter_laws(&self) -> bool {
+        true
+    }
+}
+
 } // verus!
 
 #[verus_spec(result =>
@@ -454,10 +480,21 @@ fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     Some(h as u8 * 0x10 + l as u8)
 }
 
+#[verus_verify]
 impl Iterator for PercentDecode<'_> {
     type Item = u8;
 
+    #[verus_spec(result =>
+        ensures
+            result == (if old(self).remaining().len() == 0 {
+                None
+            } else {
+                Some(old(self).remaining()[0])
+            }),
+            result.is_some() ==> final(self).remaining() == old(self).remaining()[1..],
+    )]
     fn next(&mut self) -> Option<u8> {
+        /* Origin Rust: Verus cannot verify the closure's mutable capture of self.
         self.bytes.next().map(|&byte| {
             if byte == b'%' {
                 after_percent_sign(&mut self.bytes).unwrap_or(byte)
@@ -465,11 +502,73 @@ impl Iterator for PercentDecode<'_> {
                 byte
             }
         })
+        */
+        proof! {
+            let input = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref();
+            assert(input.len() == 0 ==> self.remaining().len() == 0);
+        }
+        let &byte = self.bytes.next()?;
+        proof! {
+            let input = vstd::std_specs::iter::IteratorSpec::remaining(&old(self).bytes).unref();
+            let rest = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref();
+            assert(input.len() > 0 && input[0] == byte);
+            assert(rest =~= input[1..]);
+            let decoded = old(self).remaining();
+            // The parser sees exactly the two candidate digits after '%'.
+            if byte == b'%' {
+                assert(escape(input) == (if rest.len() >= 2 {
+                    pair(rest[0], rest[1])
+                } else {
+                    None
+                }));
+            }
+            match escape(input) {
+                Some(value) => {
+                    assert(rest[2..] =~= input[3..]);
+                    assert(decoded == seq![value] + decode(rest[2..]));
+                    assert(decoded[0] == value);
+                    assert(decoded[1..] =~= decode(rest[2..]));
+                },
+                None => {
+                    assert(decoded == seq![byte] + decode(rest));
+                    assert(decoded[0] == byte);
+                    assert(decoded[1..] =~= decode(rest));
+                },
+            }
+            let flags = vstd::std_specs::iter::IteratorSpec::produces(old(self));
+            assert(flags[0]);
+            assert(flags[1..] =~= Seq::new(decoded[1..].len(), |_: int| true));
+            assert(decoded[1..].len() < decoded.len());
+        }
+        Some(if byte == b'%' {
+            after_percent_sign(&mut self.bytes).unwrap_or(byte)
+        } else {
+            byte
+        })
     }
 
+    #[verus_spec(result =>
+        ensures
+            result.1.is_some(),
+            result.0 as nat == (result.1.unwrap() as nat + 2) / 3,
+            result.0 <= self.remaining().len() <= result.1.unwrap(),
+    )]
     fn size_hint(&self) -> (usize, Option<usize>) {
         let bytes = self.bytes.len();
+        proof! {
+            let raw = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes);
+            assert(bytes as nat == raw.len());
+            let input = raw.unref();
+            assert(input.len() == bytes);
+            lemma_decode_len_bounds(input);
+            assert((input.len() + 2) / 3 == input.len() / 3
+                + (if input.len() % 3 == 0 { 0nat } else { 1nat }));
+        }
+        /* Origin Rust: The iterator contract cannot prove that bytes + 2 fits in usize.
         ((bytes + 2) / 3, Some(bytes))
+        */
+        let lower = bytes / 3 + if bytes % 3 == 0 { 0 } else { 1 };
+        (lower, Some(bytes))
     }
 }
 
@@ -595,6 +694,28 @@ pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)
     assert(seq![byte] + input[1..] =~= input);
 }
 
+pub proof fn lemma_decode_len_bounds(input: Seq<u8>)
+    ensures
+        input.len() / 3 + (if input.len() % 3 == 0 { 0nat } else { 1nat }) <= decode(input).len(),
+        decode(input).len() <= input.len(),
+    decreases input.len(),
+{
+    if input.len() == 0 {
+        assert(decode(input) == Seq::<u8>::empty());
+        return;
+    }
+    // One output byte accounts for either a whole escape or one literal.
+    let rest = match escape(input) {
+        Some(_) => input[3..],
+        None => input[1..],
+    };
+    assert(rest.len() < input.len() <= rest.len() + 3);
+    assert(decode(input).len() == 1 + decode(rest).len());
+    lemma_decode_len_bounds(rest);
+    assert(rest.len() <= 3 * decode(rest).len());
+    assert(input.len() <= 3 * decode(input).len());
+}
+
 } // verus!
 
 #[cfg(test)]
@@ -669,6 +790,16 @@ mod tests {
                 .unwrap(),
             "foo bar?"
         );
+    }
+
+    #[test]
+    fn percent_decode_size_hint() {
+        let mut iter = super::percent_decode(b"%41x%4");
+        for (remaining, next) in [(6, b'A'), (3, b'x'), (2, b'%'), (1, b'4')] {
+            assert_eq!(iter.size_hint(), ((remaining + 2) / 3, Some(remaining)));
+            assert_eq!(iter.next(), Some(next));
+        }
+        assert_eq!(iter.size_hint(), (0, Some(0)));
     }
 
     #[test]
