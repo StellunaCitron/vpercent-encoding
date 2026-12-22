@@ -447,34 +447,36 @@ impl PercentDecode<'_> {
     ensures
         result == {
             let before = vstd::std_specs::iter::IteratorSpec::remaining(old(iter));
-            if before.len() < 2 {
-                None
-            } else {
-                pair(*before[0], *before[1])
-            }
+            if before.len() < 2 { None } else { pair(*before[0], *before[1]) }
         },
-        if result is Some {
-            vstd::std_specs::iter::IteratorSpec::remaining(final(iter))
-                =~= vstd::std_specs::iter::IteratorSpec::remaining(old(iter)).skip(2)
-        } else {
-            *final(iter) == *old(iter)
-        },
+        result.is_some() ==> vstd::std_specs::iter::IteratorSpec::remaining(final(iter))
+            == vstd::std_specs::iter::IteratorSpec::remaining(old(iter)).skip(2),
+        result.is_none() ==> *final(iter) == *old(iter),
 )]
 fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     let mut cloned_iter = iter.clone();
     let h = char::from(*cloned_iter.next()?).to_digit(16)?;
     proof! {
         let before = vstd::std_specs::iter::IteratorSpec::remaining(&*iter);
-        assert(before.len() > 0);
-        assert(h < 16 && hex(*before[0]) == Some(h as u8));
-        assert(vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter) =~= before.skip(1));
+        let rest = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter);
+        assert(before.len() >= 1);
+        assert(h < 16);
+        assert(hex(*before[0]) == Some(h as u8));
+        assert(rest =~= before.skip(1));
+        if before.len() >= 2 {
+            assert(rest[0] == before[1]);
+        }
     }
     let l = char::from(*cloned_iter.next()?).to_digit(16)?;
     proof! {
         let before = vstd::std_specs::iter::IteratorSpec::remaining(&*iter);
+        let rest = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter);
         assert(before.len() >= 2);
-        assert(l < 16 && hex(*before[1]) == Some(l as u8));
-        assert(vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter) =~= before.skip(2));
+        assert(l < 16);
+        assert(hex(*before[1]) == Some(l as u8));
+        assert(rest =~= before.skip(2)) by {
+            assert(before.skip(1).skip(1) =~= before.skip(2));
+        }
     }
     *iter = cloned_iter;
     Some(h as u8 * 0x10 + l as u8)
