@@ -63,6 +63,31 @@ mod ascii_set;
 #[cfg(verus_keep_ghost)]
 mod external;
 
+// Exec statics cannot be read in ghost code. The static's checked postcondition
+// connects its initializer to this single proof-side copy of the bytes.
+#[cfg(verus_keep_ghost)]
+macro_rules! encoding_table {
+    () => {
+        b"\
+        %00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F\
+        %10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F\
+        %20%21%22%23%24%25%26%27%28%29%2A%2B%2C%2D%2E%2F\
+        %30%31%32%33%34%35%36%37%38%39%3A%3B%3C%3D%3E%3F\
+        %40%41%42%43%44%45%46%47%48%49%4A%4B%4C%4D%4E%4F\
+        %50%51%52%53%54%55%56%57%58%59%5A%5B%5C%5D%5E%5F\
+        %60%61%62%63%64%65%66%67%68%69%6A%6B%6C%6D%6E%6F\
+        %70%71%72%73%74%75%76%77%78%79%7A%7B%7C%7D%7E%7F\
+        %80%81%82%83%84%85%86%87%88%89%8A%8B%8C%8D%8E%8F\
+        %90%91%92%93%94%95%96%97%98%99%9A%9B%9C%9D%9E%9F\
+        %A0%A1%A2%A3%A4%A5%A6%A7%A8%A9%AA%AB%AC%AD%AE%AF\
+        %B0%B1%B2%B3%B4%B5%B6%B7%B8%B9%BA%BB%BC%BD%BE%BF\
+        %C0%C1%C2%C3%C4%C5%C6%C7%C8%C9%CA%CB%CC%CD%CE%CF\
+        %D0%D1%D2%D3%D4%D5%D6%D7%D8%D9%DA%DB%DC%DD%DE%DF\
+        %E0%E1%E2%E3%E4%E5%E6%E7%E8%E9%EA%EB%EC%ED%EE%EF\
+        %F0%F1%F2%F3%F4%F5%F6%F7%F8%F9%FA%FB%FC%FD%FE%FF"
+    };
+}
+
 /// Return the percent-encoding of the given byte.
 ///
 /// This is unconditional, unlike `percent_encode()` which has an `AsciiSet` parameter.
@@ -76,30 +101,13 @@ mod external;
 ///            "%66%6F%6F%20%62%61%72");
 /// ```
 #[inline]
-#[verus_spec(out => ensures out.spec_bytes() == triplet(byte))]
+#[verus_spec(result =>
+    ensures
+        result.spec_bytes() == triplet(byte),
+        vstd::utf8::valid_utf8(result.spec_bytes()),
+)]
 pub fn percent_encode_byte(byte: u8) -> &'static str {
-    #[cfg(verus_keep_ghost)]
-    macro_rules! table_bytes {
-        () => { b"\
-      %00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F\
-      %10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F\
-      %20%21%22%23%24%25%26%27%28%29%2A%2B%2C%2D%2E%2F\
-      %30%31%32%33%34%35%36%37%38%39%3A%3B%3C%3D%3E%3F\
-      %40%41%42%43%44%45%46%47%48%49%4A%4B%4C%4D%4E%4F\
-      %50%51%52%53%54%55%56%57%58%59%5A%5B%5C%5D%5E%5F\
-      %60%61%62%63%64%65%66%67%68%69%6A%6B%6C%6D%6E%6F\
-      %70%71%72%73%74%75%76%77%78%79%7A%7B%7C%7D%7E%7F\
-      %80%81%82%83%84%85%86%87%88%89%8A%8B%8C%8D%8E%8F\
-      %90%91%92%93%94%95%96%97%98%99%9A%9B%9C%9D%9E%9F\
-      %A0%A1%A2%A3%A4%A5%A6%A7%A8%A9%AA%AB%AC%AD%AE%AF\
-      %B0%B1%B2%B3%B4%B5%B6%B7%B8%B9%BA%BB%BC%BD%BE%BF\
-      %C0%C1%C2%C3%C4%C5%C6%C7%C8%C9%CA%CB%CC%CD%CE%CF\
-      %D0%D1%D2%D3%D4%D5%D6%D7%D8%D9%DA%DB%DC%DD%DE%DF\
-      %E0%E1%E2%E3%E4%E5%E6%E7%E8%E9%EA%EB%EC%ED%EE%EF\
-      %F0%F1%F2%F3%F4%F5%F6%F7%F8%F9%FA%FB%FC%FD%FE%FF\
-      " };
-    }
-    #[verus_spec(ensures ENC_TABLE@ == table_bytes!()@)]
+    #[verus_spec(ensures ENC_TABLE@ == encoding_table!()@)]
     static ENC_TABLE: &[u8; 768] = b"\
       %00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F\
       %10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F\
@@ -121,69 +129,32 @@ pub fn percent_encode_byte(byte: u8) -> &'static str {
 
     let index = usize::from(byte) * 3;
     proof! {
-        let table = table_bytes!()@;
-        let triple = triplet(byte);
-        let k = 3 * (byte as int);
-        assert(index as int == k);
-        assert(0 <= k && k + 3 <= 768);
-        assert(triple =~= table.subrange(k, k + 3)) by {
-            let lo: u8 = byte % 16;
-            assert(0 <= (lo as int) < 16);
-            let col = 3 * (lo as int);
-            // Each high nibble selects one 48-byte row of sixteen triplets.
-            reveal_byteslit(table_bytes!());
-            if byte < 16 {
-                assert(byte / 16 == 0 && k == col);
-                assert(table[k] == b'%' && table[k + 1] == digit(0) && table[k + 2] == digit(lo));
-            } else if byte < 32 {
-                assert(byte / 16 == 1 && k == 48 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(1) && table[k + 2] == digit(lo));
-            } else if byte < 48 {
-                assert(byte / 16 == 2 && k == 96 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(2) && table[k + 2] == digit(lo));
-            } else if byte < 64 {
-                assert(byte / 16 == 3 && k == 144 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(3) && table[k + 2] == digit(lo));
-            } else if byte < 80 {
-                assert(byte / 16 == 4 && k == 192 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(4) && table[k + 2] == digit(lo));
-            } else if byte < 96 {
-                assert(byte / 16 == 5 && k == 240 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(5) && table[k + 2] == digit(lo));
-            } else if byte < 112 {
-                assert(byte / 16 == 6 && k == 288 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(6) && table[k + 2] == digit(lo));
-            } else if byte < 128 {
-                assert(byte / 16 == 7 && k == 336 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(7) && table[k + 2] == digit(lo));
-            } else if byte < 144 {
-                assert(byte / 16 == 8 && k == 384 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(8) && table[k + 2] == digit(lo));
-            } else if byte < 160 {
-                assert(byte / 16 == 9 && k == 432 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(9) && table[k + 2] == digit(lo));
-            } else if byte < 176 {
-                assert(byte / 16 == 10 && k == 480 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(10) && table[k + 2] == digit(lo));
-            } else if byte < 192 {
-                assert(byte / 16 == 11 && k == 528 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(11) && table[k + 2] == digit(lo));
-            } else if byte < 208 {
-                assert(byte / 16 == 12 && k == 576 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(12) && table[k + 2] == digit(lo));
-            } else if byte < 224 {
-                assert(byte / 16 == 13 && k == 624 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(13) && table[k + 2] == digit(lo));
-            } else if byte < 240 {
-                assert(byte / 16 == 14 && k == 672 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(14) && table[k + 2] == digit(lo));
-            } else {
-                assert(byte / 16 == 15 && k == 720 + col);
-                assert(table[k] == b'%' && table[k + 1] == digit(15) && table[k + 2] == digit(lo));
-            }
-        }
         lemma_triplet(byte);
-        assert(vstd::utf8::valid_utf8(table.subrange(k, k + 3)));
+        let table = encoding_table!()@;
+        let i = index as int;
+        assert(table.subrange(i, i + 3) =~= triplet(byte)) by {
+            reveal_byteslit(encoding_table!());
+            // Each high nibble selects one row of sixteen triplets.
+            let hi = byte / 16;
+            let matches = table[i] == b'%' && table[i + 1] == digit(hi)
+                && table[i + 2] == digit(byte % 16);
+            assert(hi == 0 ==> matches);
+            assert(hi == 1 ==> matches);
+            assert(hi == 2 ==> matches);
+            assert(hi == 3 ==> matches);
+            assert(hi == 4 ==> matches);
+            assert(hi == 5 ==> matches);
+            assert(hi == 6 ==> matches);
+            assert(hi == 7 ==> matches);
+            assert(hi == 8 ==> matches);
+            assert(hi == 9 ==> matches);
+            assert(hi == 10 ==> matches);
+            assert(hi == 11 ==> matches);
+            assert(hi == 12 ==> matches);
+            assert(hi == 13 ==> matches);
+            assert(hi == 14 ==> matches);
+            assert(hi == 15 ==> matches);
+        }
     }
     // SAFETY: ENC_TABLE is ascii-only, so any subset of it should be
     // ascii-only too, which is valid utf8.
@@ -451,38 +422,30 @@ impl PercentDecode<'_> {
 
 #[verus_spec(result =>
     ensures
-        result == {
+        ({
             let before = vstd::std_specs::iter::IteratorSpec::remaining(old(iter));
-            if before.len() < 2 { None } else { pair(*before[0], *before[1]) }
-        },
-        result.is_some() ==> vstd::std_specs::iter::IteratorSpec::remaining(final(iter))
-            == vstd::std_specs::iter::IteratorSpec::remaining(old(iter)).skip(2),
-        result.is_none() ==> *final(iter) == *old(iter),
+            let input = before.unref();
+            let after = vstd::std_specs::iter::IteratorSpec::remaining(final(iter));
+            &&& result == (if input.len() >= 2 { pair(input[0], input[1]) } else { None })
+            &&& match result {
+                Some(_) => {
+                    &&& input.len() >= 2
+                    &&& after == before[2..]
+                    &&& after.unref() == input[2..]
+                },
+                None => *final(iter) == *old(iter),
+            }
+        }),
 )]
 fn after_percent_sign(iter: &mut slice::Iter<'_, u8>) -> Option<u8> {
     let mut cloned_iter = iter.clone();
     let h = char::from(*cloned_iter.next()?).to_digit(16)?;
-    proof! {
-        let before = vstd::std_specs::iter::IteratorSpec::remaining(&*iter);
-        let rest = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter);
-        assert(before.len() >= 1);
-        assert(h < 16);
-        assert(hex(*before[0]) == Some(h as u8));
-        assert(rest =~= before.skip(1));
-        if before.len() >= 2 {
-            assert(rest[0] == before[1]);
-        }
-    }
     let l = char::from(*cloned_iter.next()?).to_digit(16)?;
     proof! {
-        let before = vstd::std_specs::iter::IteratorSpec::remaining(&*iter);
-        let rest = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter);
-        assert(before.len() >= 2);
-        assert(l < 16);
-        assert(hex(*before[1]) == Some(l as u8));
-        assert(rest =~= before.skip(2)) by {
-            assert(before.skip(1).skip(1) =~= before.skip(2));
-        }
+        let before = vstd::std_specs::iter::IteratorSpec::remaining(iter);
+        let tail = vstd::std_specs::iter::IteratorSpec::remaining(&cloned_iter);
+        assert(tail =~= before[2..]);
+        assert(tail.unref() =~= before.unref()[2..]);
     }
     *iter = cloned_iter;
     Some(h as u8 * 0x10 + l as u8)
@@ -604,14 +567,9 @@ pub proof fn lemma_triplet(byte: u8)
         escape(triplet(byte)) == Some(byte),
         vstd::utf8::valid_utf8(triplet(byte)),
 {
-    let triple = triplet(byte);
-    assert(triple.take(0) =~= Seq::<u8>::empty());
-    assert(vstd::utf8::partial_valid_utf8(triple, 0));
-    assert forall|i: int| 0 <= i < 3 implies #[trigger] vstd::utf8::is_leading_byte_width_1(triple[i]) by {
-        assert(triple[i] < 128);
+    assert(vstd::utf8::valid_utf8(triplet(byte))) by {
+        reveal_with_fuel(vstd::utf8::valid_utf8, 4);
     }
-    vstd::utf8::partial_valid_utf8_extend_ascii_block(triple, 0, 3);
-    assert(triple.take(3) =~= triple);
 }
 
 pub proof fn lemma_encoding(input: Seq<u8>, set: &AsciiSet)

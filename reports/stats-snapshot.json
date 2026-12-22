@@ -32,31 +32,31 @@
     "lib.rs": {
       "budget": 166,
       "mainline_apis": 7,
-      "proof_all": 119,
-      "proof_to_exec_ratio": 3.593,
-      "rust_mode": 334,
-      "spec_all": 93,
+      "proof_all": 62,
+      "proof_to_exec_ratio": 2.862,
+      "rust_mode": 357,
+      "spec_all": 104,
       "trusted": 0,
       "unplanned": 0,
-      "unverified": 107,
+      "unverified": 108,
       "verified_apis": 5,
-      "verified_exec": 59,
-      "verified_pct": 35.54
+      "verified_exec": 58,
+      "verified_pct": 34.94
     }
   },
   "sha": null,
   "totals": {
     "budget": 251,
     "mainline_apis": 11,
-    "proof_all": 206,
-    "proof_to_exec_ratio": 2.618,
-    "rust_mode": 472,
-    "spec_all": 171,
+    "proof_all": 149,
+    "proof_to_exec_ratio": 2.315,
+    "rust_mode": 495,
+    "spec_all": 182,
     "trusted": 0,
     "unplanned": 0,
-    "unverified": 107,
+    "unverified": 108,
     "verified_apis": 9,
-    "verified_exec": 144,
-    "verified_pct": 57.37
+    "verified_exec": 143,
+    "verified_pct": 56.97
   }
 }
