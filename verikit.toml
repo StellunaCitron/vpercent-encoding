@@ -24,3 +24,33 @@ file = "src/lib.rs"
 kind = "unsafe"
 symbol = "String::from_utf8_unchecked(bytes)"
 reason = "A borrowed result from String::from_utf8_lossy validates the unchanged vector before ownership is reused."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "core::str::from_utf8_unchecked"
+reason = "The free function reinterprets the same bytes as a str. The caller must prove valid UTF-8."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "<char as From<u8>>::from"
+reason = "Every byte maps to the Unicode scalar with the same numeric value."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "char::to_digit"
+reason = "For radices 2 through 36, core accepts only ASCII digits and letters with a value below the radix."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "<Iter<'a, T> as Clone>::clone"
+reason = "Cloning an immutable slice iterator preserves its remaining references in order without advancing the source."
+
+[[tcb.allow]]
+file = "src/external.rs"
+kind = "assume_specification"
+symbol = "Iter::<'a, T>::as_slice"
+reason = "The shared slice iterator returns its unconsumed elements in order, borrowing the original slice."

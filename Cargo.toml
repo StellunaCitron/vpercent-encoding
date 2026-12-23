@@ -18,4 +18,4 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)'] }
 verify = true
 
 [dependencies]
-vstd = "0.0.0-2026-12-13-1030"
+vstd = { git = "https://github.com/verus-lang/verus.git", rev = "7c69201dc9760da87be2306d74fc2f281a4fbf50" }
