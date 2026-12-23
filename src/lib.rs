@@ -553,19 +553,21 @@ impl Iterator for PercentDecode<'_> {
     )]
     fn size_hint(&self) -> (usize, Option<usize>) {
         let bytes = self.bytes.len();
-        proof! {
-            let raw = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes);
-            assert(bytes as nat == raw.len());
-            let input = raw.unref();
-            assert(input.len() == bytes);
-            lemma_decode_len_bounds(input);
-            assert((input.len() + 2) / 3 == input.len() / 3
-                + (if input.len() % 3 == 0 { 0nat } else { 1nat }));
-        }
         /* Origin Rust: The iterator contract cannot prove that bytes + 2 fits in usize.
         ((bytes + 2) / 3, Some(bytes))
         */
         let lower = bytes / 3 + if bytes % 3 == 0 { 0 } else { 1 };
+        proof! {
+            let input = vstd::std_specs::iter::IteratorSpec::remaining(&self.bytes).unref();
+            assert(input.len() == bytes);
+            lemma_decode_len_bounds(input);
+            assert(lower as nat == (bytes as nat + 2) / 3);
+            if bytes == 0 {
+                assert(lower == 0 && self.remaining().len() == 0);
+            } else {
+                assert(0 < lower <= self.remaining().len() <= bytes);
+            }
+        }
         (lower, Some(bytes))
     }
 }

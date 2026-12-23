@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-22",
+  "date": "2026-12-23",
   "files": {
     "ascii_set.rs": {
       "budget": 85,
@@ -32,8 +32,8 @@
     "lib.rs": {
       "budget": 166,
       "mainline_apis": 7,
-      "proof_all": 245,
-      "proof_to_exec_ratio": 3.721,
+      "proof_all": 247,
+      "proof_to_exec_ratio": 3.739,
       "rust_mode": 351,
       "spec_all": 168,
       "trusted": 0,
@@ -48,8 +48,8 @@
   "totals": {
     "budget": 251,
     "mainline_apis": 11,
-    "proof_all": 332,
-    "proof_to_exec_ratio": 2.949,
+    "proof_all": 334,
+    "proof_to_exec_ratio": 2.959,
     "rust_mode": 490,
     "spec_all": 246,
     "trusted": 0,

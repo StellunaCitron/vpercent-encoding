@@ -56,7 +56,7 @@ can track the skipped prefix. It uses a specified slice copy and consumes
 the verified decoder to append the tail. Encoder stepping, formatting,
 and `Cow` / UTF-8 conversion remain outside these proofs.
 
-The crate pins vstd to upstream Verus `c2ee748` (2026-12-13).
+The crate pins vstd to upstream Verus `7c69201` (2026-12-20).
 `src/external.rs` supplies contracts for the free `core::str::from_utf8_unchecked`
 function, byte-to-character conversion, `char::to_digit`, slice iterator
 cloning and `Iter::as_slice`. `verikit.toml` records these five trusted
